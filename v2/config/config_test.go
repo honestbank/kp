@@ -105,3 +105,21 @@ func TestKafka_WithDefaults(t *testing.T) {
 		assert.Nil(t, withDefaults.EventsChannelSize)
 	})
 }
+
+func TestGetKafkaConfig_MessageTimeout(t *testing.T) {
+	t.Run("passes MessageTimeoutMs through WithDefaults", func(t *testing.T) {
+		cfg := config.GetKafkaConfig(config.Kafka{BootstrapServers: "localhost", MessageTimeoutMs: new(8000)}.WithDefaults())
+
+		got, err := cfg.Get("message.timeout.ms", 0)
+		assert.NoError(t, err)
+		assert.Equal(t, 8000, got)
+	})
+
+	t.Run("leaves librdkafka's default when MessageTimeoutMs is nil", func(t *testing.T) {
+		cfg := config.GetKafkaConfig(config.Kafka{BootstrapServers: "localhost"}.WithDefaults())
+
+		got, err := cfg.Get("message.timeout.ms", "unset")
+		assert.NoError(t, err)
+		assert.Equal(t, "unset", got)
+	})
+}

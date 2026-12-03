@@ -21,6 +21,7 @@ type Kafka struct {
 	SocketKeepaliveEnabled      *bool
 	ConnectionsMaxIdleTimeoutMs *int
 	MaxPollIntervalMs           *int
+	MessageTimeoutMs            *int
 	Debug                       *string
 	PartitionAssignmentStrategy *string // nil = "range,roundrobin" (librdkafka default). Ignored when GroupProtocol == "consumer".
 	GroupProtocol               *string // nil defaults (via WithDefaults) to "consumer" — the KIP-848 protocol (requires Kafka 4.0+ brokers). Set "classic" to opt out for older brokers.
@@ -41,6 +42,7 @@ func (s Kafka) WithDefaults() Kafka {
 		SocketKeepaliveEnabled:      defaultIfNil(s.SocketKeepaliveEnabled, false),      // Default for librdkafka
 		ConnectionsMaxIdleTimeoutMs: defaultIfNil(s.ConnectionsMaxIdleTimeoutMs, 30000), // Default for librdkafka
 		MaxPollIntervalMs:           defaultIfNil(s.MaxPollIntervalMs, 30000),           // Default for librdkafka
+		MessageTimeoutMs:            s.MessageTimeoutMs,
 		Debug:                       s.Debug,
 		PartitionAssignmentStrategy: s.PartitionAssignmentStrategy,
 		EventsChannelSize:           s.EventsChannelSize,
@@ -78,6 +80,7 @@ func GetKafkaConfig(kafkaConfig Kafka) *kafka.ConfigMap {
 	hydrateIfNotNil(cfg, "socket.keepalive.enable", kafkaConfig.SocketKeepaliveEnabled)
 	hydrateIfNotNil(cfg, "connections.max.idle.ms", kafkaConfig.ConnectionsMaxIdleTimeoutMs)
 	hydrateIfNotNil(cfg, "max.poll.interval.ms", kafkaConfig.MaxPollIntervalMs)
+	hydrateIfNotNil(cfg, "message.timeout.ms", kafkaConfig.MessageTimeoutMs)
 
 	return cfg
 }

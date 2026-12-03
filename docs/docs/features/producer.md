@@ -71,3 +71,48 @@ func doSomething(p producer.Producer[UserLoggedIn]) error {
 	return p.Produce(context.WithValue(context.Background(), producer.MessageKey, []byte("my-key")), UserLoggedIn{})
 }
 ```
+
+### Wait for the broker {#sync}
+`Produce` returns when librdkafka has the message in its queue. At that time, the broker may not have the message yet. If your service commits its own state after the send, use `producer.NewSync`. Its `Produce` returns when the delivery report of the message comes: the partition and the offset that the broker wrote, or the delivery error.
+
+Set `MessageTimeoutMs` at least 2 seconds below the time that the context has left when you call `Produce`. librdkafka reports a message that it could not deliver about a second after `MessageTimeoutMs`, so the report then comes before the context ends. With `0`, librdkafka has no time limit.
+
+```go
+package main
+
+import (
+	"context"
+	"time"
+
+	"github.com/honestbank/kp/v2/config"
+	"github.com/honestbank/kp/v2/producer"
+)
+
+type UserLoggedIn struct {
+	UserID string `avro:"user_id"`
+}
+
+func newProducer() (producer.SyncProducer[UserLoggedIn], error) {
+	kafkaConfig := config.Kafka{BootstrapServers: "localhost:9092", MessageTimeoutMs: new(8000)}.WithDefaults()
+
+	return producer.NewSync[UserLoggedIn]("topic-name", config.KPConfig{KafkaConfig: kafkaConfig, SchemaRegistryConfig: getSchemaRegistryConfig()})
+}
+
+func send(ctx context.Context, p producer.SyncProducer[UserLoggedIn]) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err := p.Produce(ctx, UserLoggedIn{})
+
+	return err
+}
+
+func getSchemaRegistryConfig() config.SchemaRegistry {
+	return config.SchemaRegistry{} // return your config
+}
+```
+
+`Close()` lets the queued messages finish for up to `producer.FlushTimeout`. After that, the calls that still wait return `producer.ErrClosed`, and `Produce` refuses new messages. This producer has no `Events()`: it reports a failure only through the error of `Produce`.
+
+:::caution
+The broker can write a message that `Produce` did not confirm. This occurs if the context ends while `Produce` waits for the delivery report, if the producer closes in that time (`producer.ErrClosed`), or if the delivery times out after librdkafka sent the message. Make sure that the consumers of the topic process a repeated message only one time.
+:::

@@ -24,6 +24,7 @@ type Kafka struct {
 	ConsumerSessionTimeoutMs *int
 	ConsumerAutoOffsetReset  *string
 	EventsChannelSize        *int
+	MessageTimeoutMs         *int
 }
 
 type SchemaRegistry struct {
@@ -44,6 +45,7 @@ The following fields are used to configure KP
 - `ConsumerGroupName` (required, consumer only): To configure consumer group id
 - `ConsumerSessionTimeoutMs` (optional, consumer only): Value used for `session.timeout.ms` (default: `6000`). 
 - `ConsumerAutoOffsetReset` (optional, consumer only): Value used for `auto.offset.reset` (default: `"earliest"`).
+- `MessageTimeoutMs` (optional, producer only): Value used for `message.timeout.ms`, the longest time that the Kafka client tries to deliver a message (default: the librdkafka default, `300000`). With `0`, there is no limit.
 - `EventsChannelSize` (optional, producer only): Size of the buffer of the channel that `Events()` returns (default: `1000000`). A producer drops new events while this buffer is full. With `0`, it keeps no events.
 
 ## Schema Registry Configuration {#schema-registry-configuration}

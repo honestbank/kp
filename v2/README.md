@@ -69,6 +69,7 @@ Retry and dead-letter middlewares are available under `middlewares/retry` and `m
 | `SocketKeepaliveEnabled` | `socket.keepalive.enable` | `false` |
 | `ConnectionsMaxIdleTimeoutMs` | `connections.max.idle.ms` | `30000` |
 | `MaxPollIntervalMs` | `max.poll.interval.ms` | `30000` |
+| `MessageTimeoutMs` | `message.timeout.ms` | unset → librdkafka default (`300000`) |
 | `PartitionAssignmentStrategy` | `partition.assignment.strategy` | unset → librdkafka default (`"range,roundrobin"`). Ignored when `GroupProtocol` is `"consumer"`. |
 | `GroupProtocol` | `group.protocol` | **`"consumer"`** — the KIP-848 protocol (requires Kafka 4.0+ brokers). Set `"classic"` explicitly for older brokers. |
 | `Debug` | `debug` | unset |

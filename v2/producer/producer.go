@@ -24,13 +24,22 @@ type producer[BodyType any] struct {
 }
 
 func (p producer[BodyType]) Produce(ctx context.Context, message BodyType) error {
-	value, err := serialization.Encode(message, p.schemaID)
+	msg, err := newMessage(ctx, message, p.schemaID, p.topic)
 	if err != nil {
 		return err
 	}
 
+	return p.k.ProduceRaw(msg)
+}
+
+func newMessage(ctx context.Context, message any, schemaID int, topic string) (*kafka.Message, error) {
+	value, err := serialization.Encode(message, schemaID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode the message: %w", err)
+	}
+
 	partition := kafka.TopicPartition{
-		Topic:     &p.topic,
+		Topic:     &topic,
 		Partition: kafka.PartitionAny,
 	}
 	msg := &kafka.Message{
@@ -42,7 +51,7 @@ func (p producer[BodyType]) Produce(ctx context.Context, message BodyType) error
 	}
 	tracing.InjectTraceHeaders(ctx, msg)
 
-	return p.k.ProduceRaw(msg)
+	return msg, nil
 }
 
 func (p producer[BodyType]) Flush() error {

@@ -47,7 +47,10 @@ func (u untypedProducer) Flush() error {
 // queued counts the messages that librdkafka still holds. Len also counts the unread events of Events, which
 // stay until the caller reads them.
 func (u untypedProducer) queued() int {
-	return u.producer.Len() - len(u.producer.Events())
+	// Read before Len, so that an event that arrives in between raises the count instead of hiding a queued message.
+	unread := len(u.producer.Events())
+
+	return u.producer.Len() - unread
 }
 
 func (u untypedProducer) Events() <-chan kafka.Event {

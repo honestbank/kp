@@ -18,7 +18,11 @@ processor := kp.AddMiddleware(deadletterMiddleware)
 
 The deadletter middleware should be placed after the retry middleware in the middleware chain to ensure that messages are properly retried before being sent to the deadletter topic.
 
-Before `Run` returns, it flushes the producer if the producer has a `Flush() error` method, as the producers of KP do. The flush sends the deadletter messages that the producer still holds, until the flush timeout of the producer. If messages stay in the queue after that time, `Run` returns an error, and the service loses these messages when it stops. The producer stays open: close it after `Run` returns. Only the first `Close` of the middleware flushes, so give each processor its own deadletter middleware.
+Before `Run` returns, it flushes the producer if the producer has a `Flush() error` method, as the producers of KP do. `Run` does this through the `Close` of the middleware, and only the first `Close` flushes, so give each processor its own deadletter middleware. The flush of a KP producer waits until each deadletter message in its queue has its delivery report, for at most `producer.FlushTimeout`. If messages have no delivery report after that time, `Run` returns an error. These messages are still queued: the producer can still deliver them, for example when you close it, because `Close` flushes again. If the service exits before that, the messages are lost.
+
+A flush without an error does not show that Kafka accepted each message, because a delivery report can hold an error. Read the delivery reports from `Events()` of the producer to find these messages.
+
+The producer stays open: close it only after every `Run` that uses it returns.
 
 :::warning
 It is important to note that messages sent to the deadletter topic are not deleted from Kafka, so you will need to implement a separate process for cleaning up these messages to prevent them from accumulating over time.

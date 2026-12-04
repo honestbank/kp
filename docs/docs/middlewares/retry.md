@@ -26,7 +26,7 @@ kp.AddMiddleware(retryMw)
 
 Note that the retry middleware should be added towards the end of the middleware chain, after all the processing middlewares. This is because the retry middleware should only be triggered in case of a processing failure and not for any other failure.
 
-Before `Run` returns, it flushes the producer if the producer has a `Flush() error` method, as the producers of KP do. The flush sends the retry messages that the producer still holds, until the flush timeout of the producer. If messages stay in the queue after that time, `Run` returns an error, and the service loses these messages when it stops. The producer stays open: close it after `Run` returns.
+Before `Run` returns, it flushes the producer if the producer has a `Flush() error` method, as the producers of KP do. The flush sends the retry messages that the producer still holds, until the flush timeout of the producer. If messages stay in the queue after that time, `Run` returns an error, and the service loses these messages when it stops. The producer stays open: close it after `Run` returns. Only the first `Close` of the middleware flushes, so give each processor its own retry middleware.
 
 The retry middleware also increments a retry count on the message headers for every retry. This can be useful for tracking the number of times a message has been retried. The retry count can be retrieved using the `retry_count` middleware.
 

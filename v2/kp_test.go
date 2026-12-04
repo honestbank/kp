@@ -119,3 +119,50 @@ func TestKP(t *testing.T) {
 	assert.Equal(t, retryCount+1, messageProcessCount)
 	assert.NoError(t, err)
 }
+
+type flushRecorder struct {
+	flushes int
+	err     error
+}
+
+func (f *flushRecorder) ProduceRaw(*kafka.Message) error { return nil }
+
+func (f *flushRecorder) Flush() error {
+	f.flushes++
+
+	return f.err
+}
+
+func runOnce(processor v2.MessageProcessor[kafka.Message]) error {
+	return processor.Run(func(ctx context.Context, item *kafka.Message) error {
+		processor.Stop()
+
+		return nil
+	})
+}
+
+func TestRunClosesTheChain(t *testing.T) {
+	t.Run("flushes the retry and dead-letter producers when it stops", func(t *testing.T) {
+		retryProducer := &flushRecorder{}
+		deadletterProducer := &flushRecorder{}
+		processor := v2.New[kafka.Message]()
+		processor.AddMiddleware(retry.NewRetryMiddleware(retryProducer, func(error) {}))
+		processor.AddMiddleware(deadletter.NewBuilder().Build(deadletterProducer, 3))
+
+		err := runOnce(processor)
+
+		assert.NoError(t, err)
+		assert.Equal(t, 1, retryProducer.flushes)
+		assert.Equal(t, 1, deadletterProducer.flushes)
+	})
+
+	t.Run("returns the error of a flush that left messages queued", func(t *testing.T) {
+		errQueued := errors.New("1 messages were still queued")
+		processor := v2.New[kafka.Message]()
+		processor.AddMiddleware(retry.NewRetryMiddleware(&flushRecorder{err: errQueued}, func(error) {}))
+
+		err := runOnce(processor)
+
+		assert.ErrorIs(t, err, errQueued)
+	})
+}

@@ -3,10 +3,12 @@ package retry_test
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 
 	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/honestbank/kp/v2/internal/retrycounter"
 	"github.com/honestbank/kp/v2/middlewares/retry"
@@ -82,5 +84,62 @@ func TestRetry_Process(t *testing.T) {
 			return errors.New("random error")
 		})
 		assert.True(t, called)
+	})
+}
+
+type flushRecorder struct {
+	flushes int
+	err     error
+}
+
+func (f *flushRecorder) ProduceRaw(*kafka.Message) error { return nil }
+
+func (f *flushRecorder) Flush() error {
+	f.flushes++
+
+	return f.err
+}
+
+type rawOnlyProducer struct{}
+
+func (rawOnlyProducer) ProduceRaw(*kafka.Message) error { return nil }
+
+func TestRetry_Close(t *testing.T) {
+	t.Run("flushes the producer", func(t *testing.T) {
+		producer := &flushRecorder{}
+		closer, ok := retry.NewRetryMiddleware(producer, func(error) {}).(io.Closer)
+		require.True(t, ok)
+
+		err := closer.Close()
+
+		assert.NoError(t, err)
+		assert.Equal(t, 1, producer.flushes)
+	})
+
+	t.Run("returns the flush error", func(t *testing.T) {
+		errFlush := errors.New("flush failed")
+		closer, ok := retry.NewRetryMiddleware(&flushRecorder{err: errFlush}, func(error) {}).(io.Closer)
+		require.True(t, ok)
+
+		assert.ErrorIs(t, closer.Close(), errFlush)
+	})
+
+	t.Run("flushes one time when it is closed again", func(t *testing.T) {
+		producer := &flushRecorder{err: errors.New("flush failed")}
+		closer, ok := retry.NewRetryMiddleware(producer, func(error) {}).(io.Closer)
+		require.True(t, ok)
+		require.Error(t, closer.Close())
+
+		err := closer.Close()
+
+		assert.NoError(t, err)
+		assert.Equal(t, 1, producer.flushes)
+	})
+
+	t.Run("does nothing for a producer without Flush", func(t *testing.T) {
+		closer, ok := retry.NewRetryMiddleware(rawOnlyProducer{}, func(error) {}).(io.Closer)
+		require.True(t, ok)
+
+		assert.NoError(t, closer.Close())
 	})
 }

@@ -87,12 +87,14 @@ Consumers always run with `enable.auto.commit=false`: each message is committed 
 
 ```
 SIGTERM → Stop() → in-flight message finishes and commits
-        → Run() returns → Run closes the chain → consumer LeaveGroup → immediate rebalance
+        → Run() returns → Run closes the chain → consumer LeaveGroup → immediate rebalance → retry and dead-letter producers flush
 ```
+
+`Run` closes, and `Stop` stops, only the middlewares of the chain. Thus a middleware that holds other middlewares, for example one for each topic, must implement `io.Closer` and close each of them. If it holds a backoff middleware, it must also have a `Stop()` method that stops each of them. The retry and dead-letter middlewares flush only at the first `Close`, so a middleware can hold one of them under more than one topic. Close their producers only after `Run` returns.
 
 `consumer.Close()` is idempotent (guarded by `sync.Once`), so any existing `defer kafkaConsumer.Close()` in older code stays safe — upgrading is a version bump with no code change.
 
-On Kubernetes, set `terminationGracePeriodSeconds` greater than your worst-case single-message processing time.
+On Kubernetes, set `terminationGracePeriodSeconds` greater than your worst-case single-message processing time plus the flush timeout of each retry and dead-letter producer.
 
 ## Rebalancing (classic vs. KIP-848 consumer protocol)
 

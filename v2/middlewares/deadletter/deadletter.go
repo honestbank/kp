@@ -2,6 +2,8 @@ package deadletter
 
 import (
 	"context"
+	"fmt"
+	"sync"
 
 	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
 
@@ -20,6 +22,7 @@ type deadletter struct {
 	optionals Builder
 	producer  Producer
 	threshold int
+	closeOnce *sync.Once
 }
 
 type Producer interface {
@@ -43,6 +46,26 @@ func (r deadletter) Process(ctx context.Context, item *kafka.Message, next func(
 	}
 
 	return nil
+}
+
+// Close flushes the producer if it has a Flush() error method, and leaves the producer open. Only the first call
+// flushes; later calls return nil.
+func (r deadletter) Close() error {
+	f, ok := r.producer.(flusher)
+	if !ok {
+		return nil
+	}
+	var err error
+	r.closeOnce.Do(func() { err = f.Flush() })
+	if err != nil {
+		return fmt.Errorf("failed to flush the dead-letter producer: %w", err)
+	}
+
+	return nil
+}
+
+type flusher interface {
+	Flush() error
 }
 
 // Deprecated: use NewBuilder instead
@@ -87,5 +110,6 @@ func (b *Builder) Build(producer Producer, threshold int) middlewares.KPMiddlewa
 		producer:  producer,
 		threshold: threshold,
 		optionals: *b,
+		closeOnce: &sync.Once{},
 	}
 }

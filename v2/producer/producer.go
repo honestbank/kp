@@ -2,6 +2,7 @@ package producer
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
 
@@ -45,7 +46,9 @@ func (p producer[BodyType]) Produce(ctx context.Context, message BodyType) error
 }
 
 func (p producer[BodyType]) Flush() error {
-	p.k.Flush()
+	if err := p.k.Flush(); err != nil {
+		return fmt.Errorf("failed to flush the producer: %w", err)
+	}
 
 	return nil
 }

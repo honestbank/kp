@@ -5,6 +5,7 @@ import (
 
 	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
 
+	"github.com/honestbank/kp/v2/internal/flushonce"
 	"github.com/honestbank/kp/v2/internal/retrycounter"
 	"github.com/honestbank/kp/v2/middlewares"
 )
@@ -17,6 +18,7 @@ type Builder struct {
 }
 
 type deadletter struct {
+	flushonce.Closer
 	optionals Builder
 	producer  Producer
 	threshold int
@@ -87,5 +89,6 @@ func (b *Builder) Build(producer Producer, threshold int) middlewares.KPMiddlewa
 		producer:  producer,
 		threshold: threshold,
 		optionals: *b,
+		Closer:    flushonce.New(producer, "dead-letter"),
 	}
 }

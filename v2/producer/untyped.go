@@ -1,6 +1,9 @@
 package producer
 
 import (
+	"fmt"
+	"time"
+
 	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
 
 	"github.com/honestbank/kp/v2/config"
@@ -18,12 +21,36 @@ func (u untypedProducer) ProduceRaw(message *kafka.Message) error {
 	return u.producer.Produce(message, nil)
 }
 
-func (u untypedProducer) Flush() error {
-	// I just felt like 3000 because 3 second should be enough for messages to be flushed
-	// we'll need to optimize this as we go
-	u.producer.Flush(3_000)
+// I just felt like 3000 because 3 second should be enough for messages to be flushed
+// we'll need to optimize this as we go
+const flushTimeout = 3_000 * time.Millisecond
 
-	return nil
+const flushPollInterval = 10 * time.Millisecond
+
+func (u untypedProducer) Flush() error {
+	if u.producer.IsClosed() {
+		return nil
+	}
+	deadline := time.Now().Add(flushTimeout)
+	for {
+		queued := u.queued()
+		if queued <= 0 {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%d messages for topic %s were still queued after %s", queued, u.topic, flushTimeout)
+		}
+		time.Sleep(flushPollInterval)
+	}
+}
+
+// queued counts the messages that librdkafka still holds. Len also counts the unread events of Events, which
+// stay until the caller reads them.
+func (u untypedProducer) queued() int {
+	// Read before Len, so that an event that arrives in between raises the count instead of hiding a queued message.
+	unread := len(u.producer.Events())
+
+	return u.producer.Len() - unread
 }
 
 func (u untypedProducer) Events() <-chan kafka.Event {

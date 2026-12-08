@@ -50,29 +50,29 @@ func newUntypedProducerOnTwoBrokers(t *testing.T) (p producer.UntypedProducer, c
 		p.Close()
 	})
 
-	keyOfPartition := map[int32][]byte{}
+	admin, err := kafka.NewAdminClient(&kafka.ConfigMap{"bootstrap.servers": cluster.BootstrapServers()})
+	require.NoError(t, err)
+	defer admin.Close()
+	metadata, err := admin.GetMetadata(new(untypedTopic), false, 10_000)
+	require.NoError(t, err)
+	brokerOfPartition := map[int32]int32{}
+	for _, partition := range metadata.Topics[untypedTopic].Partitions {
+		brokerOfPartition[partition.ID] = partition.Leader
+	}
+	require.Len(t, brokerOfPartition, 2)
+	keyOfBroker := map[int32][]byte{}
 	for i := range 100 {
-		if len(keyOfPartition) == 2 {
+		if keyOfBroker[1] != nil && keyOfBroker[2] != nil {
 			break
 		}
 		key := []byte(strconv.Itoa(i))
 		require.NoError(t, p.ProduceRaw(&kafka.Message{Key: key}))
-		keyOfPartition[nextDeliveryReport(t, p).TopicPartition.Partition] = key
+		keyOfBroker[brokerOfPartition[nextDeliveryReport(t, p).TopicPartition.Partition]] = key
 	}
-	require.Len(t, keyOfPartition, 2)
-	// Broker 2 answers late, so the delivery report of its partition comes last.
-	const delay = time.Second
-	require.NoError(t, cluster.SetRoundtripDuration(2, delay))
-	for _, key := range keyOfPartition {
-		require.NoError(t, p.ProduceRaw(&kafka.Message{Key: key}))
-	}
-	first := nextDeliveryReport(t, p)
-	firstAt := time.Now()
-	second := nextDeliveryReport(t, p)
-	require.Greater(t, time.Since(firstAt), delay/2, "the two brokers must each lead one partition")
-	require.NoError(t, cluster.SetRoundtripDuration(2, 0))
+	require.NotNil(t, keyOfBroker[1], "broker 1 must lead a partition")
+	require.NotNil(t, keyOfBroker[2], "broker 2 must lead a partition")
 
-	return p, cluster, keyOfPartition[first.TopicPartition.Partition], keyOfPartition[second.TopicPartition.Partition]
+	return p, cluster, keyOfBroker[1], keyOfBroker[2]
 }
 
 func produceMessages(t *testing.T, p producer.UntypedProducer, count int) {
@@ -133,7 +133,7 @@ func TestUntypedProducer_Flush(t *testing.T) {
 
 		err := p.Flush()
 
-		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" were still queued after 3s")
+		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" had no delivery report after "+producer.FlushTimeout.String())
 	})
 
 	t.Run("leaves a message queued after the timeout, and the producer delivers it when the broker is back", func(t *testing.T) {
@@ -161,7 +161,7 @@ func TestUntypedProducer_Flush(t *testing.T) {
 
 		err := p.Flush()
 
-		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" were still queued")
+		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" had no delivery report after")
 	})
 
 	t.Run("waits for a message that was queued before it, while later messages are delivered", func(t *testing.T) {
@@ -176,7 +176,7 @@ func TestUntypedProducer_Flush(t *testing.T) {
 			require.NoError(t, nextDeliveryReport(t, p).TopicPartition.Error)
 		}
 
-		assert.ErrorContains(t, <-flushed, "1 messages for topic "+untypedTopic+" were still queued")
+		assert.ErrorContains(t, <-flushed, "1 messages for topic "+untypedTopic+" had no delivery report after")
 	})
 
 	t.Run("does not wait for a message that is queued after it started", func(t *testing.T) {
@@ -233,7 +233,7 @@ func TestUntypedProducer_Flush(t *testing.T) {
 		assert.Less(t, time.Since(start), producer.FlushTimeout)
 	})
 
-	t.Run("returns an error for the messages that a closed producer did not deliver", func(t *testing.T) {
+	t.Run("returns an error for the messages that had no delivery report when the producer closed", func(t *testing.T) {
 		p, cluster := newUntypedProducer(t, nil)
 		require.NoError(t, cluster.SetBrokerDown(1))
 		produceMessages(t, p, 1)
@@ -242,7 +242,7 @@ func TestUntypedProducer_Flush(t *testing.T) {
 
 		err := p.Flush()
 
-		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" were not delivered before the producer closed")
+		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" had no delivery report when the producer closed")
 		assert.Less(t, time.Since(start), producer.FlushTimeout)
 	})
 
@@ -262,7 +262,7 @@ func TestUntypedProducer_Flush(t *testing.T) {
 
 		err := p.Flush()
 
-		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" were not delivered before the producer closed")
+		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" had no delivery report when the producer closed")
 		assert.Less(t, time.Since(start), producer.FlushTimeout)
 		<-closed
 	})
@@ -306,7 +306,7 @@ func TestUntypedProducer_Events(t *testing.T) {
 
 		err = p.Flush()
 
-		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" were still queued")
+		assert.ErrorContains(t, err, "1 messages for topic "+untypedTopic+" had no delivery report after")
 	})
 
 	t.Run("ends after Close, with the delivery reports that it holds", func(t *testing.T) {

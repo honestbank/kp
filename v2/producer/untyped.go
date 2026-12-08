@@ -122,15 +122,14 @@ func (u untypedProducer) ProduceRaw(message *kafka.Message) error {
 }
 
 // FlushTimeout is the longest time that Flush waits.
-//
-// I just felt like 3000 because 3 second should be enough for messages to be flushed
-// we'll need to optimize this as we go
 const FlushTimeout = 3_000 * time.Millisecond
 
 // Flush waits until each message that was queued before the call has its delivery report. It returns an error if
-// some have none after FlushTimeout, or if the producer closed before it delivered them.
+// some have none after FlushTimeout or when the producer is closed; the broker can still have written them.
 func (u untypedProducer) Flush() error {
 	waiting := u.queued.startFlush()
+	// I just felt like 3000 because 3 second should be enough for messages to be flushed
+	// we'll need to optimize this as we go
 	timeout := time.NewTimer(FlushTimeout)
 	defer timeout.Stop()
 	closed := false
@@ -145,10 +144,10 @@ func (u untypedProducer) Flush() error {
 		return nil
 	}
 	if closed {
-		return fmt.Errorf("%d messages for topic %s were not delivered before the producer closed", remaining, u.topic)
+		return fmt.Errorf("%d messages for topic %s had no delivery report when the producer closed", remaining, u.topic)
 	}
 
-	return fmt.Errorf("%d messages for topic %s were still queued after %s", remaining, u.topic, FlushTimeout)
+	return fmt.Errorf("%d messages for topic %s had no delivery report after %s", remaining, u.topic, FlushTimeout)
 }
 
 // serveEvents passes each event of the client on to events, and takes out the message of each delivery report.

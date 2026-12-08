@@ -180,6 +180,6 @@ func TestProducer_Flush(t *testing.T) {
 
 		err = p.Flush()
 
-		assert.ErrorContains(t, err, "1 messages for topic flush-error-topic were still queued")
+		assert.ErrorContains(t, err, "1 messages for topic flush-error-topic had no delivery report after")
 	})
 }

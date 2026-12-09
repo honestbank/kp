@@ -91,3 +91,17 @@ func TestGetKafkaConsumerConfig_PartitionAssignmentStrategy(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "cooperative-sticky", got)
 }
+
+func TestKafka_WithDefaults(t *testing.T) {
+	t.Run("keeps EventsChannelSize", func(t *testing.T) {
+		withDefaults := config.Kafka{EventsChannelSize: new(500)}.WithDefaults()
+
+		assert.Equal(t, new(500), withDefaults.EventsChannelSize)
+	})
+
+	t.Run("leaves EventsChannelSize unset when it is not given", func(t *testing.T) {
+		withDefaults := config.Kafka{}.WithDefaults()
+
+		assert.Nil(t, withDefaults.EventsChannelSize)
+	})
+}

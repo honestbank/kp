@@ -24,6 +24,7 @@ type Kafka struct {
 	Debug                       *string
 	PartitionAssignmentStrategy *string // nil = "range,roundrobin" (librdkafka default). Ignored when GroupProtocol == "consumer".
 	GroupProtocol               *string // nil defaults (via WithDefaults) to "consumer" — the KIP-848 protocol (requires Kafka 4.0+ brokers). Set "classic" to opt out for older brokers.
+	EventsChannelSize           *int    // buffer of the channel that Events() of a producer returns. nil = 1000000, the default of confluent-kafka-go.
 }
 
 func (s Kafka) WithDefaults() Kafka {
@@ -42,6 +43,7 @@ func (s Kafka) WithDefaults() Kafka {
 		MaxPollIntervalMs:           defaultIfNil(s.MaxPollIntervalMs, 30000),           // Default for librdkafka
 		Debug:                       s.Debug,
 		PartitionAssignmentStrategy: s.PartitionAssignmentStrategy,
+		EventsChannelSize:           s.EventsChannelSize,
 		// Default to the KIP-848 consumer protocol. Requires Kafka 4.0+ brokers;
 		// set GroupProtocol to "classic" explicitly for older brokers.
 		GroupProtocol: defaultIfNil(s.GroupProtocol, "consumer"),

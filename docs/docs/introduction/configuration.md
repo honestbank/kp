@@ -23,6 +23,7 @@ type Kafka struct {
 	Password                 *string
 	ConsumerSessionTimeoutMs *int
 	ConsumerAutoOffsetReset  *string
+	EventsChannelSize        *int
 }
 
 type SchemaRegistry struct {
@@ -43,6 +44,7 @@ The following fields are used to configure KP
 - `ConsumerGroupName` (required, consumer only): To configure consumer group id
 - `ConsumerSessionTimeoutMs` (optional, consumer only): Value used for `session.timeout.ms` (default: `6000`). 
 - `ConsumerAutoOffsetReset` (optional, consumer only): Value used for `auto.offset.reset` (default: `"earliest"`).
+- `EventsChannelSize` (optional, producer only): Size of the buffer of the channel that `Events()` returns (default: `1000000`). A producer drops new events while this buffer is full. With `0`, it keeps no events.
 
 ## Schema Registry Configuration {#schema-registry-configuration}
 The following fields are used for schema registry.

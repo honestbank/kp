@@ -5,11 +5,13 @@ import (
 
 	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
 
+	"github.com/honestbank/kp/v2/internal/flushonce"
 	"github.com/honestbank/kp/v2/internal/retrycounter"
 	"github.com/honestbank/kp/v2/middlewares"
 )
 
 type retry struct {
+	flushonce.Closer
 	producer        Producer
 	onProduceErrors func(err error)
 }
@@ -33,5 +35,5 @@ func (r retry) Process(ctx context.Context, item *kafka.Message, next func(ctx c
 }
 
 func NewRetryMiddleware(producer Producer, onProduceErrors func(error)) middlewares.KPMiddleware[*kafka.Message] {
-	return retry{onProduceErrors: onProduceErrors, producer: producer}
+	return retry{Closer: flushonce.New(producer, "retry"), onProduceErrors: onProduceErrors, producer: producer}
 }

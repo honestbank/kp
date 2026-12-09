@@ -13,6 +13,7 @@ import (
 	"github.com/confluentinc/confluent-kafka-go/v2/schemaregistry/serde"
 	"github.com/confluentinc/confluent-kafka-go/v2/schemaregistry/serde/avro"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/honestbank/kp/v2/config"
 	"github.com/honestbank/kp/v2/internal/serialization"
@@ -157,5 +158,28 @@ func TestNewUntyped(t *testing.T) {
 			}
 		}
 		assert.Equal(t, 1, delivered)
+	})
+}
+
+func TestProducer_Flush(t *testing.T) {
+	t.Run("returns the error of the flush when messages stay queued", func(t *testing.T) {
+		cluster, err := kafka.NewMockCluster(1)
+		require.NoError(t, err)
+		t.Cleanup(cluster.Close)
+		p, err := producer.New[MyMessage]("flush-error-topic", config.KPConfig{
+			KafkaConfig:          config.Kafka{BootstrapServers: cluster.BootstrapServers()},
+			SchemaRegistryConfig: config.SchemaRegistry{Endpoint: "mock://"},
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_ = cluster.SetBrokerUp(1)
+			p.Close()
+		})
+		require.NoError(t, cluster.SetBrokerDown(1))
+		require.NoError(t, p.Produce(t.Context(), MyMessage{}))
+
+		err = p.Flush()
+
+		assert.ErrorContains(t, err, "1 messages for topic flush-error-topic had no delivery report after")
 	})
 }
